@@ -23,8 +23,10 @@ const els = {
   libraryPanel: document.querySelector("#libraryPanel"),
   cardForm: document.querySelector("#cardForm"),
   imageInput: document.querySelector("#imageInput"),
+  cameraInput: document.querySelector("#cameraInput"),
   imagePlaceholder: document.querySelector("#imagePlaceholder"),
   imagePreview: document.querySelector("#imagePreview"),
+  imageStatus: document.querySelector("#imageStatus"),
   englishInput: document.querySelector("#englishInput"),
   noteInput: document.querySelector("#noteInput"),
   addBtn: document.querySelector("#addBtn"),
@@ -48,6 +50,9 @@ const els = {
 
 const REVIEW_INTERVALS = [0, 1, 2, 4, 7, 15, 30, 60, 90];
 const IMAGE_BUCKET = "card-images";
+const IMAGE_MAX_BYTES = 350 * 1024;
+const IMAGE_MAX_EDGE_STEPS = [1280, 1024, 800];
+const IMAGE_QUALITY_STEPS = [0.72, 0.62, 0.52];
 const supportsSpeech = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 
 function setStatus(message) {
@@ -105,6 +110,11 @@ function reviewLabelForDate(dateKey) {
   return "未到复习日";
 }
 
+function formatFileSize(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 function fileExtension(file) {
   const fromName = file.name.match(/\.[a-z0-9]+$/i)?.[0];
   if (fromName) return fromName.toLowerCase();
@@ -115,6 +125,70 @@ function fileExtension(file) {
 function createStoragePath(file) {
   const id = crypto.randomUUID();
   return `${localDateKey()}/${id}${fileExtension(file)}`;
+}
+
+function canvasToBlob(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("图片压缩失败，请换一张图片试试。"));
+      },
+      "image/jpeg",
+      quality,
+    );
+  });
+}
+
+function loadImageElement(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("图片读取失败，请换一张图片试试。"));
+    };
+    image.src = url;
+  });
+}
+
+async function compressImage(file) {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("请选择图片文件。");
+  }
+
+  const image = await loadImageElement(file);
+  const sourceWidth = image.naturalWidth || image.width;
+  const sourceHeight = image.naturalHeight || image.height;
+  let bestBlob = null;
+
+  for (const maxEdge of IMAGE_MAX_EDGE_STEPS) {
+    const scale = Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight));
+    const width = Math.max(1, Math.round(sourceWidth * scale));
+    const height = Math.max(1, Math.round(sourceHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+
+    for (const quality of IMAGE_QUALITY_STEPS) {
+      const blob = await canvasToBlob(canvas, quality);
+      if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
+      if (blob.size <= IMAGE_MAX_BYTES) {
+        return new File([blob], `${crypto.randomUUID()}.jpg`, { type: "image/jpeg" });
+      }
+    }
+  }
+
+  return new File([bestBlob], `${crypto.randomUUID()}.jpg`, { type: "image/jpeg" });
 }
 
 function publicImageUrl(path) {
@@ -129,7 +203,7 @@ function updateControls() {
   els.editorPanel.hidden = !signedIn;
   els.libraryPanel.hidden = !signedIn;
   els.signOutBtn.hidden = !signedIn;
-  els.addBtn.disabled = !signedIn;
+  els.addBtn.disabled = !signedIn || !state.selectedImage;
   els.reviewBtn.disabled = !signedIn || dueCards.length === 0;
   els.cardCount.textContent = `${state.cards.length} 张`;
   els.dueSummary.textContent = `今日待复习：${dueCards.length} 张`;
@@ -299,8 +373,48 @@ function resetForm() {
   els.imagePreview.hidden = true;
   els.imagePreview.removeAttribute("src");
   els.imagePlaceholder.hidden = false;
+  els.imageStatus.textContent = "图片会在本地自动压缩后再上传。";
   els.addBtn.textContent = "保存为卡片";
   updateControls();
+}
+
+async function handleImageSelection(file) {
+  state.selectedImage = null;
+
+  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+  state.previewUrl = null;
+
+  if (!file) {
+    els.imagePreview.hidden = true;
+    els.imagePlaceholder.hidden = false;
+    els.imageStatus.textContent = "图片会在本地自动压缩后再上传。";
+    return;
+  }
+
+  els.imagePreview.hidden = true;
+  els.imagePlaceholder.hidden = false;
+  els.imagePlaceholder.textContent = "压缩中...";
+  els.imageStatus.textContent = `正在压缩原图（${formatFileSize(file.size)}）...`;
+  els.addBtn.disabled = true;
+
+  try {
+    const compressed = await compressImage(file);
+    state.selectedImage = compressed;
+    state.previewUrl = URL.createObjectURL(compressed);
+    els.imagePreview.src = state.previewUrl;
+    els.imagePreview.hidden = false;
+    els.imagePlaceholder.hidden = true;
+    els.imagePlaceholder.textContent = "上传图片";
+    els.imageStatus.textContent = `已压缩：${formatFileSize(file.size)} → ${formatFileSize(compressed.size)}，保存时会上传压缩图。`;
+  } catch (error) {
+    console.error(error);
+    els.imagePlaceholder.textContent = "上传图片";
+    els.imageStatus.textContent = error.message;
+    els.imageInput.value = "";
+    els.cameraInput.value = "";
+  } finally {
+    updateControls();
+  }
 }
 
 async function deleteCard(id) {
@@ -453,23 +567,16 @@ async function init() {
     }
   });
 
-  els.imageInput.addEventListener("change", () => {
+  els.imageInput.addEventListener("change", async () => {
     const [file] = els.imageInput.files;
-    state.selectedImage = file || null;
+    await handleImageSelection(file);
+    els.cameraInput.value = "";
+  });
 
-    if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
-    state.previewUrl = null;
-
-    if (!file) {
-      els.imagePreview.hidden = true;
-      els.imagePlaceholder.hidden = false;
-      return;
-    }
-
-    state.previewUrl = URL.createObjectURL(file);
-    els.imagePreview.src = state.previewUrl;
-    els.imagePreview.hidden = false;
-    els.imagePlaceholder.hidden = true;
+  els.cameraInput.addEventListener("change", async () => {
+    const [file] = els.cameraInput.files;
+    await handleImageSelection(file);
+    els.imageInput.value = "";
   });
 
   els.reviewBtn.addEventListener("click", openReview);

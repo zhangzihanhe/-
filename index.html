@@ -45,11 +45,19 @@
 
         <section id="editorPanel" class="editor" aria-label="新增卡片" hidden>
           <form id="cardForm">
-            <label class="image-picker">
-              <input id="imageInput" type="file" accept="image/*" required />
-              <span id="imagePlaceholder">上传图片</span>
-              <img id="imagePreview" alt="" hidden />
-            </label>
+            <div class="image-area">
+              <label class="image-picker">
+                <input id="imageInput" type="file" accept="image/*" />
+                <span id="imagePlaceholder">上传图片</span>
+                <img id="imagePreview" alt="" hidden />
+              </label>
+              <input id="cameraInput" class="visually-hidden" type="file" accept="image/*" capture="environment" />
+              <div class="image-tools">
+                <label class="secondary image-tool-button" for="imageInput">选择图片</label>
+                <label class="secondary image-tool-button" for="cameraInput">拍照</label>
+              </div>
+              <p id="imageStatus" class="image-status">图片会在本地自动压缩后再上传。</p>
+            </div>
 
             <div class="fields">
               <label>
