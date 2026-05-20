@@ -5,10 +5,14 @@ create table if not exists public.cards (
   english text not null,
   note text default '',
   image_path text not null,
+  library_type text not null default 'english',
   date_key date not null default current_date,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+alter table public.cards
+add column if not exists library_type text not null default 'english';
 
 alter table public.cards enable row level security;
 

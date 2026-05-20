@@ -44,6 +44,10 @@
         </section>
 
         <section id="editorPanel" class="editor" aria-label="新增卡片" hidden>
+          <div class="library-tabs" role="tablist" aria-label="选择卡片库">
+            <button class="library-tab active" type="button" data-library="english">英语卡片库</button>
+            <button class="library-tab" type="button" data-library="people">人物库</button>
+          </div>
           <form id="cardForm">
             <div class="image-area">
               <label class="image-picker">
@@ -61,11 +65,11 @@
 
             <div class="fields">
               <label>
-                <span>英语单词或句子</span>
+                <span id="mainFieldLabel">英语单词或句子</span>
                 <textarea id="englishInput" rows="4" placeholder="apple / I would like a cup of tea." required></textarea>
               </label>
               <label>
-                <span>备注</span>
+                <span id="noteFieldLabel">备注</span>
                 <input id="noteInput" type="text" placeholder="中文、场景、发音提示..." />
               </label>
               <button id="addBtn" class="primary" type="submit">保存为卡片</button>
@@ -75,7 +79,7 @@
 
         <section id="libraryPanel" class="library" aria-label="卡片库" hidden>
           <div class="section-heading">
-            <h2>卡片库</h2>
+            <h2 id="libraryTitle">英语卡片库</h2>
             <span id="cardCount">0 张</span>
           </div>
           <div id="emptyState" class="empty">
@@ -114,6 +118,19 @@
           </div>
         </div>
       </section>
+
+      <section id="reviewChooserPanel" class="review-panel" hidden>
+        <div class="review-chooser">
+          <div class="review-meta">
+            <div>
+              <h2>选择复习库</h2>
+              <p>今天到期的内容会按库分开复习。</p>
+            </div>
+            <button id="closeReviewChooserBtn" class="icon-button" type="button" aria-label="关闭复习选择">×</button>
+          </div>
+          <div id="reviewLibraryList" class="review-library-list"></div>
+        </div>
+      </section>
     </main>
 
     <template id="cardTemplate">
@@ -124,7 +141,10 @@
           <p></p>
           <div class="card-footer">
             <time></time>
-            <button class="delete-btn" type="button">删除</button>
+            <div class="card-actions">
+              <button class="download-btn" type="button">下载</button>
+              <button class="delete-btn" type="button">删除</button>
+            </div>
           </div>
         </div>
       </article>

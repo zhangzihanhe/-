@@ -2,6 +2,7 @@ const state = {
   client: null,
   session: null,
   cards: [],
+  activeLibrary: "english",
   reviewOrder: [],
   reviewIndex: 0,
   selectedImage: null,
@@ -21,15 +22,19 @@ const els = {
   authMessage: document.querySelector("#authMessage"),
   editorPanel: document.querySelector("#editorPanel"),
   libraryPanel: document.querySelector("#libraryPanel"),
+  libraryTabs: document.querySelectorAll(".library-tab"),
   cardForm: document.querySelector("#cardForm"),
   imageInput: document.querySelector("#imageInput"),
   cameraInput: document.querySelector("#cameraInput"),
   imagePlaceholder: document.querySelector("#imagePlaceholder"),
   imagePreview: document.querySelector("#imagePreview"),
   imageStatus: document.querySelector("#imageStatus"),
+  mainFieldLabel: document.querySelector("#mainFieldLabel"),
   englishInput: document.querySelector("#englishInput"),
+  noteFieldLabel: document.querySelector("#noteFieldLabel"),
   noteInput: document.querySelector("#noteInput"),
   addBtn: document.querySelector("#addBtn"),
+  libraryTitle: document.querySelector("#libraryTitle"),
   cardCount: document.querySelector("#cardCount"),
   emptyState: document.querySelector("#emptyState"),
   cardGrid: document.querySelector("#cardGrid"),
@@ -46,6 +51,32 @@ const els = {
   prevBtn: document.querySelector("#prevBtn"),
   shuffleBtn: document.querySelector("#shuffleBtn"),
   nextBtn: document.querySelector("#nextBtn"),
+  reviewChooserPanel: document.querySelector("#reviewChooserPanel"),
+  closeReviewChooserBtn: document.querySelector("#closeReviewChooserBtn"),
+  reviewLibraryList: document.querySelector("#reviewLibraryList"),
+};
+
+const LIBRARIES = {
+  english: {
+    label: "英语卡片库",
+    itemLabel: "卡片",
+    mainLabel: "英语单词或句子",
+    mainPlaceholder: "apple / I would like a cup of tea.",
+    noteLabel: "备注",
+    notePlaceholder: "中文、场景、发音提示...",
+    emptyText: "添加第一张图片记忆卡片，云端会自动保存。",
+    saveText: "保存为卡片",
+  },
+  people: {
+    label: "人物库",
+    itemLabel: "人物",
+    mainLabel: "姓名或识别信息",
+    mainPlaceholder: "Alex / Maria from accounting",
+    noteLabel: "人物备注",
+    notePlaceholder: "部门、职位、见面场景、长相特征、聊天话题...",
+    emptyText: "添加第一位新同事，之后可以按记忆曲线复习。",
+    saveText: "保存到人物库",
+  },
 };
 
 const REVIEW_INTERVALS = [0, 1, 2, 4, 7, 15, 30, 60, 90];
@@ -86,11 +117,26 @@ function cardDateKey(card) {
   return card.date_key || localDateKey(card.created_at);
 }
 
-function getDueCards() {
+function currentLibrary() {
+  return LIBRARIES[state.activeLibrary];
+}
+
+function cardsForLibrary(libraryType = state.activeLibrary) {
+  return state.cards.filter((card) => card.library_type === libraryType);
+}
+
+function getDueCards(libraryType) {
   return state.cards.filter((card) => {
+    if (libraryType && card.library_type !== libraryType) return false;
     const age = daysSince(dateFromKey(cardDateKey(card)));
     return age >= 0 && REVIEW_INTERVALS.includes(age);
   });
+}
+
+function dueCountsByLibrary() {
+  return Object.fromEntries(
+    Object.keys(LIBRARIES).map((libraryType) => [libraryType, getDueCards(libraryType).length]),
+  );
 }
 
 function groupCardsByDate(cards) {
@@ -124,7 +170,7 @@ function fileExtension(file) {
 
 function createStoragePath(file) {
   const id = crypto.randomUUID();
-  return `${localDateKey()}/${id}${fileExtension(file)}`;
+  return `${state.activeLibrary}/${localDateKey()}/${id}${fileExtension(file)}`;
 }
 
 function canvasToBlob(canvas, quality) {
@@ -198,16 +244,33 @@ function publicImageUrl(path) {
 
 function updateControls() {
   const signedIn = Boolean(state.session);
-  const dueCards = getDueCards();
+  const visibleCards = cardsForLibrary();
+  const dueCounts = dueCountsByLibrary();
+  const totalDue = Object.values(dueCounts).reduce((total, count) => total + count, 0);
   els.authPanel.hidden = signedIn;
   els.editorPanel.hidden = !signedIn;
   els.libraryPanel.hidden = !signedIn;
   els.signOutBtn.hidden = !signedIn;
   els.addBtn.disabled = !signedIn || !state.selectedImage;
-  els.reviewBtn.disabled = !signedIn || dueCards.length === 0;
-  els.cardCount.textContent = `${state.cards.length} 张`;
-  els.dueSummary.textContent = `今日待复习：${dueCards.length} 张`;
-  els.emptyState.hidden = state.cards.length > 0;
+  els.reviewBtn.disabled = !signedIn || totalDue === 0;
+  els.cardCount.textContent = `${visibleCards.length} 张`;
+  els.dueSummary.textContent = `今日待复习：${totalDue} 张`;
+  els.emptyState.hidden = visibleCards.length > 0;
+
+  const library = currentLibrary();
+  els.libraryTitle.textContent = library.label;
+  els.mainFieldLabel.textContent = library.mainLabel;
+  els.englishInput.placeholder = library.mainPlaceholder;
+  els.noteFieldLabel.textContent = library.noteLabel;
+  els.noteInput.placeholder = library.notePlaceholder;
+  els.addBtn.textContent = library.saveText;
+  els.emptyState.textContent = library.emptyText;
+
+  for (const tab of els.libraryTabs) {
+    const active = tab.dataset.library === state.activeLibrary;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  }
 }
 
 function normalizeCard(row) {
@@ -217,6 +280,7 @@ function normalizeCard(row) {
     note: row.note || "",
     image_path: row.image_path,
     image_url: publicImageUrl(row.image_path),
+    library_type: row.library_type || "english",
     date_key: row.date_key,
     created_at: row.created_at,
   };
@@ -228,7 +292,7 @@ async function loadCards() {
   setStatus("正在读取云端卡片库...");
   const { data, error } = await state.client
     .from("cards")
-    .select("id, english, note, image_path, date_key, created_at")
+    .select("id, english, note, image_path, library_type, date_key, created_at")
     .order("created_at", { ascending: false });
 
   if (error) throw error;
@@ -279,7 +343,7 @@ function stopSpeaking() {
 function renderCards() {
   els.cardGrid.replaceChildren();
 
-  for (const [dateKey, cards] of groupCardsByDate(state.cards)) {
+  for (const [dateKey, cards] of groupCardsByDate(cardsForLibrary())) {
     const group = document.createElement("section");
     group.className = "day-group";
 
@@ -304,6 +368,7 @@ function renderCards() {
       const cardTitle = node.querySelector("h3");
       const note = node.querySelector("p");
       const time = node.querySelector("time");
+      const downloadBtn = node.querySelector(".download-btn");
       const deleteBtn = node.querySelector(".delete-btn");
 
       image.src = card.image_url;
@@ -311,6 +376,7 @@ function renderCards() {
       cardTitle.textContent = card.english;
       note.textContent = card.note || "无备注";
       time.textContent = new Date(card.created_at).toLocaleDateString();
+      downloadBtn.addEventListener("click", () => downloadCardImage(card));
       deleteBtn.addEventListener("click", () => deleteCard(card.id));
 
       grid.append(node);
@@ -349,10 +415,11 @@ async function addCard(event) {
       english,
       note,
       image_path: imagePath,
+      library_type: state.activeLibrary,
       date_key: localDateKey(),
       created_by: state.session.user.id,
     })
-    .select("id, english, note, image_path, date_key, created_at")
+    .select("id, english, note, image_path, library_type, date_key, created_at")
     .single();
 
   if (insert.error) {
@@ -417,6 +484,25 @@ async function handleImageSelection(file) {
   }
 }
 
+async function downloadCardImage(card) {
+  const response = await fetch(card.image_url);
+  if (!response.ok) {
+    window.open(card.image_url, "_blank", "noopener");
+    return;
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const safeName = card.english.trim().replace(/[\\/:*?"<>|]+/g, "-").slice(0, 60) || "memory-card";
+  link.href = url;
+  link.download = `${safeName}.jpg`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 async function deleteCard(id) {
   const card = state.cards.find((item) => item.id === id);
   if (!card) return;
@@ -464,15 +550,38 @@ async function showReviewCard() {
 }
 
 async function openReview() {
-  const dueCards = getDueCards();
+  renderReviewChooser();
+  els.reviewChooserPanel.hidden = false;
+}
+
+async function startReview(libraryType) {
+  const dueCards = getDueCards(libraryType);
   if (dueCards.length === 0) {
-    window.alert("今天没有到期需要复习的卡片。");
+    window.alert(`今天没有到期需要复习的${LIBRARIES[libraryType].itemLabel}。`);
+    els.reviewChooserPanel.hidden = true;
     els.reviewPanel.hidden = true;
     return;
   }
   makeReviewOrder(dueCards);
+  els.reviewChooserPanel.hidden = true;
   els.reviewPanel.hidden = false;
   await showReviewCard();
+}
+
+function renderReviewChooser() {
+  els.reviewLibraryList.replaceChildren();
+  const dueCounts = dueCountsByLibrary();
+
+  for (const [libraryType, library] of Object.entries(LIBRARIES)) {
+    const button = document.createElement("button");
+    const count = dueCounts[libraryType];
+    button.className = "review-library-button";
+    button.type = "button";
+    button.disabled = count === 0;
+    button.innerHTML = `<span>${library.label}</span><strong>${count} 张</strong>`;
+    button.addEventListener("click", () => startReview(libraryType));
+    els.reviewLibraryList.append(button);
+  }
 }
 
 async function moveReview(step) {
@@ -556,6 +665,14 @@ async function init() {
   els.authForm.addEventListener("submit", signIn);
   els.signUpBtn.addEventListener("click", signUp);
   els.signOutBtn.addEventListener("click", signOut);
+  for (const tab of els.libraryTabs) {
+    tab.addEventListener("click", () => {
+      state.activeLibrary = tab.dataset.library;
+      resetForm();
+      renderCards();
+    });
+  }
+
   els.cardForm.addEventListener("submit", async (event) => {
     try {
       await addCard(event);
@@ -580,6 +697,9 @@ async function init() {
   });
 
   els.reviewBtn.addEventListener("click", openReview);
+  els.closeReviewChooserBtn.addEventListener("click", () => {
+    els.reviewChooserPanel.hidden = true;
+  });
   els.closeReviewBtn.addEventListener("click", () => {
     stopSpeaking();
     els.reviewPanel.hidden = true;
@@ -597,8 +717,11 @@ async function init() {
   });
 
   window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      els.reviewChooserPanel.hidden = true;
+      els.reviewPanel.hidden = true;
+    }
     if (els.reviewPanel.hidden) return;
-    if (event.key === "Escape") els.reviewPanel.hidden = true;
     if (event.key === "ArrowLeft") moveReview(-1);
     if (event.key === "ArrowRight") moveReview(1);
     if (event.key === " ") {
