@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>英语记忆卡片</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="./supabase-config.js"></script>
+  </head>
+  <body>
+    <main class="app">
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <h1>英语记忆卡片</h1>
+            <p id="storageStatus">正在连接云端卡片库...</p>
+            <p id="dueSummary" class="due-summary">今日待复习：0 张</p>
+          </div>
+          <div class="topbar-actions">
+            <button id="signOutBtn" class="secondary" type="button" hidden>退出登录</button>
+            <button id="reviewBtn" class="primary" type="button" disabled>今日复习</button>
+          </div>
+        </header>
+
+        <section id="authPanel" class="auth-panel" aria-label="登录">
+          <form id="authForm">
+            <div class="fields">
+              <label>
+                <span>邮箱</span>
+                <input id="emailInput" type="email" autocomplete="email" required />
+              </label>
+              <label>
+                <span>密码</span>
+                <input id="passwordInput" type="password" autocomplete="current-password" required />
+              </label>
+              <div class="auth-actions">
+                <button id="signInBtn" class="primary" type="submit">登录</button>
+                <button id="signUpBtn" class="secondary" type="button">注册管理账号</button>
+              </div>
+              <p id="authMessage" class="form-message"></p>
+            </div>
+          </form>
+        </section>
+
+        <section id="editorPanel" class="editor" aria-label="新增卡片" hidden>
+          <form id="cardForm">
+            <label class="image-picker">
+              <input id="imageInput" type="file" accept="image/*" required />
+              <span id="imagePlaceholder">上传图片</span>
+              <img id="imagePreview" alt="" hidden />
+            </label>
+
+            <div class="fields">
+              <label>
+                <span>英语单词或句子</span>
+                <textarea id="englishInput" rows="4" placeholder="apple / I would like a cup of tea." required></textarea>
+              </label>
+              <label>
+                <span>备注</span>
+                <input id="noteInput" type="text" placeholder="中文、场景、发音提示..." />
+              </label>
+              <button id="addBtn" class="primary" type="submit">保存为卡片</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="libraryPanel" class="library" aria-label="卡片库" hidden>
+          <div class="section-heading">
+            <h2>卡片库</h2>
+            <span id="cardCount">0 张</span>
+          </div>
+          <div id="emptyState" class="empty">
+            添加第一张图片记忆卡片，云端会自动保存。
+          </div>
+          <div id="cardGrid" class="day-groups"></div>
+        </section>
+      </section>
+
+      <section id="reviewPanel" class="review-panel" hidden>
+        <div class="review-card">
+          <div class="review-media">
+            <img id="reviewImage" alt="" />
+          </div>
+          <div class="review-content">
+            <div class="review-meta">
+              <span id="reviewProgress">0 / 0</span>
+              <button id="closeReviewBtn" class="icon-button" type="button" aria-label="关闭复习">×</button>
+            </div>
+            <div class="answer-tools">
+              <button id="toggleAnswerBtn" class="answer-button" type="button">显示答案</button>
+              <button id="speakBtn" class="speak-button" type="button">朗读</button>
+            </div>
+            <div id="answerBox" class="answer-box" hidden>
+              <h3 id="reviewEnglish"></h3>
+            </div>
+            <div class="review-actions">
+              <button id="prevBtn" class="secondary" type="button">上一张</button>
+              <button id="shuffleBtn" class="secondary" type="button">打乱</button>
+              <button id="nextBtn" class="primary" type="button">下一张</button>
+            </div>
+            <section class="review-note-card" aria-label="备注">
+              <h3>备注</h3>
+              <p id="reviewNote"></p>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <template id="cardTemplate">
+      <article class="memory-card">
+        <img class="thumb" alt="" />
+        <div class="card-body">
+          <h3></h3>
+          <p></p>
+          <div class="card-footer">
+            <time></time>
+            <button class="delete-btn" type="button">删除</button>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
